@@ -1,0 +1,42 @@
+[package]
+name = "RSCheckIn"
+description = "石之家签到"
+version = "0.1.0"
+edition = "2024"
+build = "Build.rs"
+
+[[bin]]
+name = "RSCheckIn"
+path = "src/Main.rs"
+
+[profile.release]
+opt-level = "z"
+strip = "symbols"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[dependencies]
+# 传递操作失败的原因，计算北京时间的签到日期。
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+# Slint 绘制窗口，Windows 提供托盘和通知。
+slint = { version = "1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "compat-1-2", "unstable-winit-030"] }
+native-windows-gui = { version = "1.0.13", default-features = false, features = ["cursor", "image-decoder", "menu", "notice", "tray-notification"] }
+# 使用系统 TLS 直连盛趣和石之家，登录过程由同一个 Cookie 容器维持。
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "cookies", "json"] }
+uuid = { version = "1", features = ["v4"] }
+# Windows 按当前用户保护需要跨次启动使用的签到凭据。
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_UI_Shell"] }
+# 解析设置和签到回执，写完设置再替换原文件。
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+# 控制单实例运行和当前用户的开机启动项。
+single-instance = "0.3"
+winreg = "0.55"
+
+[build-dependencies]
+# 编译窗口布局并嵌入应用图标和清单。
+slint-build = "1"
+winresource = "0.1"

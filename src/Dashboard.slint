@@ -1,0 +1,658 @@
+// 定义签到主窗口的状态、操作、设置和运行记录。
+import { ListView, Palette } from "std-widgets.slint";
+
+export struct LogEntry { time: string, message: string }
+
+component HitTarget inherits FocusScope {
+    accessible-role: button;
+    in property <bool> available: true;
+    out property <bool> hovered: pointer.has-hover;
+    out property <bool> down: pointer.pressed;
+    callback trigger();
+    enabled: root.available;
+    key-pressed(event) => {
+        if (event.text == Key.Return || event.text == " ") {
+            root.trigger();
+            return accept;
+        }
+        return reject;
+    }
+    accessible-action-default => {
+        if (root.available) {
+            root.trigger();
+        }
+    }
+    pointer := TouchArea {
+        enabled: root.available;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            root.focus();
+            root.trigger();
+        }
+    }
+}
+
+component Command inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary;
+    in property <bool> available: true;
+    callback clicked();
+    width: root.primary ? 82px : 52px;
+    height: 30px;
+    border-radius: 5px;
+    background: !root.available ? #eaeaea
+        : root.primary ? (hit.down ? #151515 : hit.hovered ? #3b3b3b : #262626)
+        : hit.hovered ? #ededed : transparent;
+    border-width: hit.has-focus ? 1px : 0px;
+    border-color: #646464;
+    Text {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        color: !root.available ? #606060 : root.primary ? #ffffff : #343434;
+        font-size: 13px;
+        font-weight: root.primary ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    hit := HitTarget {
+        available: root.available;
+        accessible-role: button;
+        accessible-label: root.label;
+        trigger => {
+            root.clicked();
+        }
+    }
+}
+
+component Preference inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    callback toggled(bool);
+    height: 36px;
+    Text {
+        x: 0px;
+        y: 0px;
+        width: track.x - 6px;
+        height: parent.height;
+        text: root.label;
+        color: #292929;
+        font-size: 13px;
+        horizontal-alignment: left;
+        vertical-alignment: center;
+    }
+    track := Rectangle {
+        x: parent.width - self.width;
+        y: (parent.height - self.height) / 2;
+        width: 29px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.checked ? (hit.hovered ? #454545 : #303030)
+            : (hit.hovered ? #828282 : #909090);
+        border-width: hit.has-focus ? 1px : 0px;
+        border-color: #646464;
+        Rectangle {
+            width: 12px;
+            height: 12px;
+            x: root.checked ? parent.width - self.width - 2px : 2px;
+            y: 2px;
+            border-radius: 6px;
+            background: #ffffff;
+            animate x {
+                duration: 110ms;
+            }
+        }
+    }
+    hit := HitTarget {
+        accessible-role: checkbox;
+        accessible-label: root.label;
+        accessible-checked: root.checked;
+        trigger => {
+            root.toggled(!root.checked);
+        }
+    }
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: #dedede;
+}
+
+component CloseButton inherits Rectangle {
+    callback clicked();
+    width: 36px;
+    height: 29px;
+    background: hit.down ? #dfdfdf : hit.hovered ? #ebebeb : transparent;
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 12px;
+        height: 12px;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        stroke: #303030;
+        stroke-width: 1px;
+        MoveTo {
+            x: 1;
+            y: 1;
+        }
+        LineTo {
+            x: 11;
+            y: 11;
+        }
+        MoveTo {
+            x: 11;
+            y: 1;
+        }
+        LineTo {
+            x: 1;
+            y: 11;
+        }
+    }
+    hit := HitTarget {
+        accessible-role: button;
+        accessible-label: "收起到托盘";
+        trigger => {
+            root.clicked();
+        }
+    }
+}
+
+// 大区和游戏角色共用同一套选择框与选项列表。
+component RolePicker inherits FocusScope {
+    in property <string> label;
+    in property <[string]> options;
+    in property <bool> grid;
+    in property <int> visible-rows: 2;
+    in-out property <int> current-index;
+    private property <int> cursor: 1;
+    private property <int> columns: root.grid ? 2 : 1;
+    private property <int> rows: ceil(max(0, root.options.length - 1) / root.columns);
+    callback chosen();
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: root.options[root.current-index];
+    accessible-action-default => { root.open-menu(); }
+
+    public function open-menu() {
+        if (root.enabled && root.options.length > 1) {
+            root.focus();
+            root.cursor = max(1, root.current-index);
+            menu.show();
+        }
+    }
+
+    function choose(index: int) {
+        root.current-index = index;
+        menu.close();
+        root.focus();
+        root.chosen();
+    }
+
+    key-pressed(event) => {
+        if (event.text == Key.Return || event.text == " " || event.text == Key.DownArrow
+            || event.text == Key.UpArrow) {
+            root.open-menu();
+            return accept;
+        }
+        return reject;
+    }
+
+    Rectangle {
+        border-radius: 5px;
+        background: root.enabled ? #ffffff : #f0f0f0;
+        border-width: 1px;
+        border-color: menu.is-open || root.has-focus ? #424242
+            : trigger.has-hover && root.enabled ? #737373 : root.enabled ? #9b9b9b : #c5c5c5;
+        Text {
+            x: 9px;
+            y: 0px;
+            width: parent.width - 32px;
+            height: parent.height;
+            text: root.options[root.current-index];
+            color: root.enabled ? #272727 : #595959;
+            font-size: 13px;
+            horizontal-alignment: left;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Path {
+            x: parent.width - 20px;
+            y: (parent.height - self.height) / 2;
+            width: 10px;
+            height: 6px;
+            viewbox-width: 10;
+            viewbox-height: 6;
+            stroke: root.enabled ? #404040 : #777777;
+            stroke-width: 1.4px;
+            MoveTo {
+                x: 1;
+                y: menu.is-open ? 5 : 1;
+            }
+            LineTo {
+                x: 5;
+                y: menu.is-open ? 1 : 5;
+            }
+            LineTo {
+                x: 9;
+                y: menu.is-open ? 5 : 1;
+            }
+        }
+    }
+    trigger := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.open-menu(); }
+    }
+
+    menu := PopupWindow {
+        x: 0px;
+        y: root.height + 3px;
+        width: root.grid ? max(174px, root.width) : root.width;
+        height: min(root.visible-rows, max(1, root.rows)) * 28px + 8px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: #ffffff;
+            border-color: #9b9b9b;
+            border-width: 1px;
+            border-radius: 6px;
+            keys := FocusScope {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                init => {
+                    self.focus();
+                    choices.ensure-row-visible(floor((root.cursor - 1) / root.columns), ScrollBehavior.instant);
+                }
+                key-pressed(event) => {
+                    if (event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.Home
+                        || event.text == Key.End || (root.grid && (event.text == Key.LeftArrow || event.text == Key.RightArrow))) {
+                        let step = event.text == Key.UpArrow ? -root.columns : event.text == Key.DownArrow ? root.columns
+                            : event.text == Key.LeftArrow ? -1 : 1;
+                        root.cursor = event.text == Key.Home ? 1 : event.text == Key.End ? root.options.length - 1
+                            : min(root.options.length - 1, max(1, root.cursor + step));
+                        choices.ensure-row-visible(floor((root.cursor - 1) / root.columns), ScrollBehavior.instant);
+                        return accept;
+                    }
+                    if (event.text == Key.Return || event.text == " ") {
+                        root.choose(root.cursor);
+                        return accept;
+                    }
+                    if (event.text == Key.Escape) {
+                        menu.close();
+                        root.focus();
+                        return accept;
+                    }
+                    return reject;
+                }
+                choices := ListView {
+                    x: 4px;
+                    y: 4px;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    for row in root.rows : HorizontalLayout {
+                        height: 28px;
+                        spacing: 2px;
+                        for column in root.columns : cell := Rectangle {
+                            private property <int> option: row * root.columns + column + 1;
+                            visible: cell.option < root.options.length;
+                            min-width: 0px;
+                            horizontal-stretch: 1;
+                            border-radius: 3px;
+                            background: item.pressed ? #dcdcdc : item.has-hover ? #eaeaea
+                                : root.current-index == cell.option ? #eeeeee : root.cursor == cell.option ? #f4f4f4 : #ffffff;
+                            accessible-role: list-item;
+                            accessible-label: root.options[cell.option] + (root.current-index == cell.option ? "，已选中" : "");
+                            accessible-action-default => { root.choose(cell.option); }
+                            Text {
+                                x: 6px;
+                                y: 0px;
+                                width: parent.width - 26px;
+                                height: parent.height;
+                                text: root.options[cell.option];
+                                color: #242424;
+                                font-size: 13px;
+                                font-weight: root.current-index == cell.option ? 600 : 400;
+                                horizontal-alignment: left;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            if root.current-index == cell.option : Path {
+                                x: parent.width - 17px;
+                                y: (parent.height - self.height) / 2;
+                                width: 11px;
+                                height: 9px;
+                                viewbox-width: 11;
+                                viewbox-height: 9;
+                                commands: "M 1 4 L 4.2 7.2 L 10 1";
+                                stroke: #292929;
+                                stroke-width: 1.6px;
+                            }
+                            item := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.choose(cell.option); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Dashboard inherits Window {
+    in property <string> headline;
+    in property <bool> busy;
+    in property <bool> guest;
+    in property <bool> binding;
+    in property <[string]> areas: ["选择大区"];
+    in property <[string]> characters: ["请先选择大区"];
+    in-out property <int> area-index;
+    in-out property <int> character-index;
+    in property <bool> automatic;
+    in property <bool> startup;
+    in property <[LogEntry]> records;
+    in-out property <bool> expanded;
+    in-out property <bool> editing;
+    in-out property <string> account;
+    private property <length> inset: 13px;
+    private property <bool> choosing: root.binding && !root.editing;
+    private property <string> bind-label: root.areas.length <= 1 ? "加载大区"
+        : root.area-index == 0 ? "选择大区" : root.characters.length <= 1 ? "改选大区"
+        : root.character-index == 0 ? "选择角色" : "绑定签到";
+    out property <length> panelheight: (root.expanded ? 281px : 145px) + (root.choosing ? 36px : 0px);
+    callback fit();
+    init => {
+        Palette.color-scheme = ColorScheme.light;
+    }
+    changed panelheight => { root.fit(); }
+    callback login(string);
+    callback sign();
+    callback select-area();
+    callback bind-role();
+    public function advance-binding() {
+        if (root.areas.length <= 1) {
+            root.bind-role();
+        } else if (root.area-index == 0 || root.characters.length <= 1) {
+            areaPicker.open-menu();
+        } else if (root.character-index == 0) {
+            characterPicker.open-menu();
+        } else {
+            root.bind-role();
+        }
+    }
+    callback autosign(bool);
+    callback autostart(bool);
+    callback disclose();
+    callback drag();
+    callback dismiss();
+    title: "石之家签到";
+    icon: @image-url("../icons/Check.png");
+    no-frame: true;
+    background: #fafafa;
+    default-font-family: "Microsoft YaHei UI";
+    default-font-size: 13px;
+    min-width: 360px;
+    preferred-width: 360px;
+    max-width: 360px;
+    min-height: root.panelheight;
+    preferred-height: root.panelheight;
+    max-height: root.panelheight;
+
+    Rectangle {
+        border-color: #cccccc;
+        border-width: 1px;
+    }
+    VerticalLayout {
+        padding: 1px;
+        HorizontalLayout {
+            height: 29px;
+            Rectangle {
+                horizontal-stretch: 1;
+                Text {
+                    x: root.inset;
+                    y: 0px;
+                    width: parent.width - self.x;
+                    height: parent.height;
+                    text: root.title;
+                    font-size: 12px;
+                    color: #4c4c4c;
+                    horizontal-alignment: left;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                            root.drag();
+                        }
+                    }
+                }
+            }
+            CloseButton {
+                clicked => {
+                    root.dismiss();
+                }
+            }
+        }
+        VerticalLayout {
+            padding-left: root.inset;
+            padding-right: root.inset;
+            padding-bottom: root.expanded ? 6px : 0px;
+            Rectangle {
+                height: 44px;
+                HorizontalLayout {
+                    x: 0px;
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width;
+                    height: 30px;
+                    spacing: 6px;
+                    if root.editing : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: accountInput.has-focus ? #515151 : #ababab;
+                        background: #ffffff;
+                        if root.account == "" : Text {
+                            x: 8px;
+                            y: 0px;
+                            width: parent.width - 2 * self.x;
+                            height: parent.height;
+                            text: "盛趣账号";
+                            color: #606060;
+                            horizontal-alignment: left;
+                            vertical-alignment: center;
+                        }
+                        accountInput := TextInput {
+                            x: 8px;
+                            y: 0px;
+                            width: parent.width - 2 * self.x;
+                            height: parent.height;
+                            text <=> root.account;
+                            single-line: true;
+                            horizontal-alignment: left;
+                            vertical-alignment: center;
+                            color: #202020;
+                            selection-background-color: #515151;
+                            selection-foreground-color: #ffffff;
+                            accessible-label: "盛趣账号";
+                            accepted => {
+                                if (root.account != "" && !root.busy) {
+                                    root.login(root.account);
+                                }
+                            }
+                        }
+                    }
+                    if !root.editing : Text {
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        height: 30px;
+                        text: root.headline;
+                        color: #242424;
+                        font-size: 15px;
+                        font-weight: 600;
+                        horizontal-alignment: left;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if !root.guest && !root.busy : Command {
+                        label: root.editing ? "取消" : "换账号";
+                        clicked => {
+                            root.editing = !root.editing;
+                        }
+                    }
+                    if !root.busy : Command {
+                        primary: true;
+                        available: !root.editing || root.account != "";
+                        label: root.editing ? "发送验证" : root.guest ? "登录"
+                            : root.choosing ? root.bind-label : "立即签到";
+                        clicked => {
+                            if (root.editing) {
+                                root.login(root.account);
+                            } else if (root.guest) {
+                                root.editing = true;
+                            } else if (root.choosing) {
+                                root.advance-binding();
+                            } else {
+                                root.sign();
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                visible: root.choosing;
+                height: root.choosing ? 36px : 0px;
+                HorizontalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: 29px;
+                    spacing: 6px;
+                    areaPicker := RolePicker {
+                        width: 106px;
+                        grid: true;
+                        visible-rows: root.expanded ? 5 : 2;
+                        enabled: root.choosing && !root.busy && root.areas.length > 1;
+                        label: "游戏大区";
+                        options: root.areas;
+                        current-index <=> root.area-index;
+                        chosen => {
+                            root.character-index = 0;
+                            root.select-area();
+                        }
+                    }
+                    characterPicker := RolePicker {
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        visible-rows: root.expanded ? 5 : 2;
+                        enabled: root.choosing && !root.busy && root.characters.length > 1;
+                        label: "游戏角色和服务器";
+                        options: root.characters;
+                        current-index <=> root.character-index;
+                    }
+                }
+            }
+            Divider {}
+            HorizontalLayout {
+                height: 36px;
+                spacing: 24px;
+                Preference {
+                    horizontal-stretch: 1;
+                    label: "自动签到";
+                    checked: root.automatic;
+                    toggled(v) => {
+                        root.autosign(v);
+                    }
+                }
+                Preference {
+                    horizontal-stretch: 1;
+                    label: "开机自启";
+                    checked: root.startup;
+                    toggled(v) => {
+                        root.autostart(v);
+                    }
+                }
+            }
+            Divider {}
+            Rectangle {
+                height: 32px;
+                Text {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width - 20px;
+                    height: parent.height;
+                    text: "运行记录";
+                    color: #474747;
+                    horizontal-alignment: left;
+                    vertical-alignment: center;
+                }
+                Path {
+                    x: parent.width - self.width;
+                    y: (parent.height - self.height) / 2;
+                    width: 12px;
+                    height: 7px;
+                    viewbox-width: 12;
+                    viewbox-height: 7;
+                    stroke: #585858;
+                    stroke-width: 1.4px;
+                    MoveTo {
+                        x: 1;
+                        y: root.expanded ? 6 : 1;
+                    }
+                    LineTo {
+                        x: 6;
+                        y: root.expanded ? 1 : 6;
+                    }
+                    LineTo {
+                        x: 11;
+                        y: root.expanded ? 6 : 1;
+                    }
+                }
+                HitTarget {
+                    accessible-label: root.expanded ? "收起运行记录" : "展开运行记录";
+                    trigger => {
+                        root.disclose();
+                    }
+                }
+            }
+            if root.expanded && root.records.length > 0 : ListView {
+                vertical-stretch: 1;
+                for entry in root.records : HorizontalLayout {
+                    padding-top: 3px;
+                    padding-bottom: 3px;
+                    spacing: 8px;
+                    Text {
+                        width: 54px;
+                        text: entry.time;
+                        color: #606060;
+                        font-size: 12px;
+                        horizontal-alignment: left;
+                        vertical-alignment: top;
+                    }
+                    Text {
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        text: entry.message;
+                        color: #313131;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        horizontal-alignment: left;
+                        vertical-alignment: top;
+                    }
+                }
+            }
+            if root.expanded && root.records.length == 0 : Text {
+                vertical-stretch: 1;
+                text: "暂无记录";
+                color: #606060;
+                font-size: 12px;
+                horizontal-alignment: left;
+                vertical-alignment: top;
+            }
+        }
+    }
+}
